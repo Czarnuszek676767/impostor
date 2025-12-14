@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
   <meta charset="UTF-8" />
-  <title>Impostor Online – Multiplayer</title>
+  <title>Impostor Online – ULTIMATE</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- Firebase -->
@@ -12,10 +12,9 @@
   <style>
     body {
       font-family: system-ui, Arial, sans-serif;
-      background: linear-gradient(135deg, #020617, #0f172a);
+      background: radial-gradient(circle at top, #020617, #000);
       color: #f8fafc;
       margin: 0;
-      padding: 0;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -23,42 +22,36 @@
     }
     .app {
       background: #020617;
-      padding: 20px;
+      padding: 18px;
       border-radius: 18px;
       width: 100%;
-      max-width: 460px;
-      box-shadow: 0 20px 40px rgba(0,0,0,.6);
+      max-width: 520px;
+      box-shadow: 0 25px 50px rgba(0,0,0,.7);
     }
     h1, h2 { text-align: center; }
     input, select, button {
       width: 100%;
       padding: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
       border-radius: 10px;
       border: none;
       font-size: 15px;
     }
-    button {
-      background: #2563eb;
-      color: white;
-      cursor: pointer;
-      font-weight: bold;
-    }
-    button:hover { background: #1d4ed8; }
+    button { background: #2563eb; color: white; font-weight: bold; cursor: pointer; }
+    button.red { background: #dc2626; }
+    button.green { background: #16a34a; }
+    button.gray { background: #334155; }
     .card {
       border: 1px solid #334155;
-      padding: 14px;
+      padding: 12px;
       border-radius: 12px;
-      margin-top: 10px;
+      margin-top: 8px;
       text-align: center;
     }
-    .impostor { color: #ef4444; font-weight: bold; }
-    .players {
-      font-size: 14px;
-      text-align: left;
-    }
-    .timer { font-size: 22px; font-weight: bold; }
-    .vote button { margin-top: 6px; }
+    .impostor { color: #ef4444; font-weight: bold; font-size: 22px; }
+    .players { text-align: left; font-size: 14px; }
+    .timer { font-size: 26px; font-weight: bold; }
+    .room { padding: 6px; border-bottom: 1px solid #334155; cursor: pointer; }
   </style>
 </head>
 <body>
@@ -77,16 +70,32 @@
   </select>
 
   <button onclick="joinRoom()">Dołącz / Utwórz pokój</button>
-  <button onclick="startGame()">Start rundy</button>
+  <button onclick="startGame()">▶ Start rundy (host)</button>
+  <button class="red" onclick="endGame()">⏹ Zakończ rundę</button>
 
   <div id="players" class="card players"></div>
   <div id="result" class="card"></div>
   <div id="timer" class="card timer"></div>
-  <div id="votes" class="card vote"></div>
+  <div id="votes" class="card"></div>
+  <div id="ranking" class="card"></div>
+
+  <h2>🌍 Publiczne pokoje</h2>
+  <div id="publicRooms" class="card"></div>
+
+  <h2>🎉 Tryb imprezowy (1 telefon)</h2>
+  <button class="gray" onclick="partyNext()">Następny gracz</button>
+
+  <h2>➕ Dodaj własne hasło</h2>
+  <input id="customWord" placeholder="Hasło" />
+  <input id="customHint" placeholder="Podpowiedź (luźna, naturalna)" />
+  <button class="green" onclick="addCustomWord()">Dodaj hasło</button>
 </div>
 
+<audio id="soundStart" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+<audio id="soundEnd" src="https://actions.google.com/sounds/v1/cartoon/concussive_hit_guitar_boing.ogg"></audio>
+
 <script>
-  // 🔥 FIREBASE – UZUPEŁNIJ SWOIMI DANYMI
+  // 🔥 FIREBASE – WSTAW SWOJE DANE
   const firebaseConfig = {
     apiKey: "TU_API_KEY",
     authDomain: "TU_AUTH_DOMAIN",
@@ -97,119 +106,142 @@
   firebase.initializeApp(firebaseConfig);
   const db = firebase.database();
 
-  const data = {
+  const baseData = {
     clash: [
-      { w: "Książę", h: "Zwykle wjeżdża szybciej niż się spodziewasz" },
-      { w: "P.E.K.K.A", h: "Niby wolna, ale jak dojdzie to boli" },
-      { w: "Log", h: "Niby małe, a potrafi zepsuć push" },
-      { w: "Mega Rycerz", h: "Skoki robią więcej zamieszania niż myślisz" }
+      { w: "Książę", h: "Wjeżdża szybciej niż się spodziewasz" },
+      { w: "Mega Rycerz", h: "Ląduje i wszystko się sypie" },
+      { w: "Log", h: "Małe, ale wkurzające" }
     ],
     games: [
       { w: "Minecraft", h: "Każdy zaczynał od drewna" },
-      { w: "Fortnite", h: "Budowanie ratuje życie" },
-      { w: "GTA", h: "Miasto, chaos i radio w tle" },
-      { w: "Among Us", h: "Czerwony zawsze podejrzany" }
+      { w: "GTA", h: "Miasto, chaos i radio" },
+      { w: "CS:GO", h: "Jeden błąd i po rundzie" }
     ],
     movies: [
-      { w: "Harry Potter", h: "Blizna nie wzięła się znikąd" },
-      { w: "Avengers", h: "Zbierają się tylko przy wielkim problemie" },
-      { w: "Breaking Bad", h: "Nauczyciel, który poszedł za daleko" },
-      { w: "Fast & Furious", h: "Rodzina ważniejsza niż logika" }
+      { w: "Breaking Bad", h: "Nauczyciel poszedł za daleko" },
+      { w: "Fast & Furious", h: "Rodzina ponad logikę" }
     ],
     school: [
-      { w: "Kartkówka", h: "Zawsze zapowiedziana… niby" },
-      { w: "Matematyka", h: "Bez kalkulatora boli" },
-      { w: "Sprawdzian", h: "Jedno słowo, a stres gwarantowany" },
-      { w: "Nauczyciel", h: "Wie więcej niż myśli" }
+      { w: "Kartkówka", h: "Zawsze niby zapowiedziana" },
+      { w: "Sprawdzian", h: "Jedno słowo, a stres" }
     ],
     real: [
-      { w: "McDonald's", h: "Zawsze wiesz co dostaniesz" },
-      { w: "Autobus", h: "Zawsze przyjeżdża za wcześnie albo za późno" },
       { w: "Weekend", h: "Znika szybciej niż się zaczyna" },
-      { w: "Telefon", h: "Miałeś sprawdzić godzinę" }
+      { w: "Autobus", h: "Zawsze za wcześnie albo za późno" }
     ]
   };
 
-  let currentRoom = "";
   let myNick = "";
-  let timerInterval;
+  let currentRoom = "";
+  let partyIndex = 0;
+  let partyPlayers = [];
 
   function joinRoom() {
     myNick = nick.value.trim();
     currentRoom = room.value.trim();
-    if (!myNick || !currentRoom) return alert("Uzupełnij nick i pokój");
+    if (!myNick || !currentRoom) return alert("Uzupełnij dane");
 
     db.ref(`rooms/${currentRoom}/players/${myNick}`).set({ votes: 0 });
+    db.ref(`rooms/${currentRoom}/public`).set(true);
+    db.ref(`rooms/${currentRoom}/host`).transaction(h => h || myNick);
     listenRoom();
+    loadPublicRooms();
   }
 
   function startGame() {
+    document.getElementById("soundStart").play();
     const cat = category.value;
-    const list = data[cat];
-    const item = list[Math.floor(Math.random() * list.length)];
+    db.ref(`rooms/${currentRoom}/custom/${cat}`).once("value", snap => {
+      const custom = snap.val() ? Object.values(snap.val()) : [];
+      const pool = [...baseData[cat], ...custom];
+      const item = pool[Math.floor(Math.random() * pool.length)];
 
-    db.ref(`rooms/${currentRoom}/game`).set({
-      word: item.w,
-      hint: item.h,
-      time: 120,
-      started: true
-    });
+      db.ref(`rooms/${currentRoom}/game`).set({ word: item.w, hint: item.h, active: true });
 
-    db.ref(`rooms/${currentRoom}/players`).once("value", snap => {
-      const players = Object.keys(snap.val());
-      const impostor = players[Math.floor(Math.random() * players.length)];
-      db.ref(`rooms/${currentRoom}/impostor`).set(impostor);
+      db.ref(`rooms/${currentRoom}/players`).once("value", s => {
+        const p = Object.keys(s.val());
+        const impostor = p[Math.floor(Math.random() * p.length)];
+        db.ref(`rooms/${currentRoom}/impostor`).set(impostor);
+      });
     });
+  }
+
+  function endGame() {
+    document.getElementById("soundEnd").play();
+    db.ref(`rooms/${currentRoom}/game/active`).set(false);
   }
 
   function listenRoom() {
     db.ref(`rooms/${currentRoom}`).on("value", snap => {
-      const room = snap.val();
-      if (!room) return;
+      const r = snap.val();
+      if (!r) return;
 
-      // gracze
-      if (room.players) {
-        players.innerHTML = "<b>Gracze:</b><br>" + Object.keys(room.players).join(", ");
-      }
+      players.innerHTML = "<b>Gracze:</b><br>" + Object.keys(r.players || {}).join(", ");
 
-      // gra
-      if (room.game?.started) {
-        if (room.impostor === myNick) {
+      if (r.game?.active) {
+        if (r.impostor === myNick) {
           result.innerHTML = `<div class='impostor'>JESTEŚ IMPOSTOREM</div>`;
         } else {
-          result.innerHTML = `<h2>${room.game.word}</h2><div>${room.game.hint}</div>`;
+          result.innerHTML = `<h2>${r.game.word}</h2><div>${r.game.hint}</div>`;
         }
-        startTimer(room.game.time);
-        renderVotes(room.players);
+        renderVotes(r.players);
+      } else if (r.impostor) {
+        result.innerHTML = `IMPOSTOR: <b>${r.impostor}</b>`;
+        showRanking(r.players);
       }
     });
-  }
-
-  function startTimer(seconds) {
-    clearInterval(timerInterval);
-    let time = seconds;
-    timer.textContent = time;
-    timerInterval = setInterval(() => {
-      time--;
-      timer.textContent = time;
-      if (time <= 0) clearInterval(timerInterval);
-    }, 1000);
   }
 
   function renderVotes(players) {
     votes.innerHTML = "<b>Głosowanie:</b><br>";
     Object.keys(players).forEach(p => {
       if (p === myNick) return;
-      const btn = document.createElement("button");
-      btn.textContent = `Głosuj na ${p}`;
-      btn.onclick = () => vote(p);
-      votes.appendChild(btn);
+      const b = document.createElement("button");
+      b.textContent = `Głosuj na ${p}`;
+      b.onclick = () => db.ref(`rooms/${currentRoom}/players/${p}/votes`).transaction(v => (v || 0) + 1);
+      votes.appendChild(b);
     });
   }
 
-  function vote(player) {
-    const ref = db.ref(`rooms/${currentRoom}/players/${player}/votes`);
-    ref.transaction(v => (v || 0) + 1);
+  function showRanking(players) {
+    ranking.innerHTML = "<b>Wyniki:</b><br>" + Object.entries(players)
+      .map(p => `${p[0]} – ${p[1].votes || 0} głosów`)
+      .join("<br>");
+  }
+
+  function loadPublicRooms() {
+    db.ref("rooms").on("value", snap => {
+      publicRooms.innerHTML = "";
+      snap.forEach(r => {
+        if (r.val().public) {
+          const d = document.createElement("div");
+          d.className = "room";
+          d.textContent = r.key;
+          d.onclick = () => room.value = r.key;
+          publicRooms.appendChild(d);
+        }
+      });
+    });
+  }
+
+  function addCustomWord() {
+    const w = customWord.value.trim();
+    const h = customHint.value.trim();
+    if (!w || !h) return alert("Uzupełnij oba pola");
+    db.ref(`rooms/${currentRoom}/custom/${category.value}`).push({ w, h });
+    customWord.value = "";
+    customHint.value = "";
+    alert("Dodano!");
+  }
+
+  // 🎉 TRYB IMPREZOWY (1 TELEFON)
+  function partyNext() {
+    if (!partyPlayers.length) {
+      partyPlayers = Object.keys(document.getElementById("players").innerText.replace("Gracze:\n", "").split(", "));
+    }
+    const name = partyPlayers[partyIndex % partyPlayers.length];
+    alert(`Telefon dla: ${name}`);
+    partyIndex++;
   }
 </script>
 </body>
